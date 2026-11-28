@@ -1,0 +1,27 @@
+name: Check live data sources
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe APIs with a browser-style Origin header (CORS)
+        run: |
+          ORIGIN="https://jayabalanvinothkumar.github.io"
+          for u in \
+            "https://api.adsb.lol/v2/point/50.11/8.68/50" \
+            "https://api.airplanes.live/v2/point/50.11/8.68/50" \
+            "https://opendata.adsb.fi/api/v2/lat/50.11/lon/8.68/dist/50" \
+            "https://opensky-network.org/api/states/all?lamin=49.5&lomin=8&lamax=50.6&lomax=9.3" \
+            "https://api.adsbdb.com/v0/callsign/DLH400" \
+            "https://api.planespotters.net/pub/photos/hex/3c6444"; do
+            echo "=== $u"
+            curl -s -m 20 -D headers.txt -o body.json -H "Origin: $ORIGIN" "$u" || echo "request failed"
+            grep -iE "^(HTTP|access-control-allow-origin)" headers.txt || true
+            python3 -c "import json;d=json.load(open('body.json'));print('aircraft:',len(d.get('ac') or d.get('aircraft') or d.get('states') or []) if isinstance(d,dict) else '?')" 2>/dev/null || head -c 200 body.json
+            echo
+          done

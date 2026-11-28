@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <title>Plane Finder</title>
+  <meta name="description" content="Live map of the aircraft flying above you." />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Plane Finder" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="map" aria-label="Map of aircraft"></div>
+
+  <header class="topbar glass">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" class="brand-icon" aria-hidden="true"><path d="M12 2c.6 0 1 .9 1 2v5l8 4.5v2L13 13v5l2.5 1.8V21L12 20l-3.5 1v-1.2L11 18v-5l-8 2.5v-2L11 9V4c0-1.1.4-2 1-2z"/></svg>
+      <span>Plane Finder</span>
+    </div>
+    <button id="statusPill" class="pill" type="button" aria-live="polite">
+      <span class="dot" id="statusDot"></span><span id="statusText">Locating…</span>
+    </button>
+  </header>
+
+  <div class="fabs">
+    <button class="fab glass" id="btnLayers" type="button" aria-label="Change map style">
+      <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5zm-7.6 8.8L2 13l10 5 10-5-2.4-1.2L12 15.6 4.4 11.8zm0 4L2 17l10 5 10-5-2.4-1.2L12 19.6 4.4 15.8z"/></svg>
+    </button>
+    <button class="fab glass" id="btnList" type="button" aria-label="List nearby aircraft">
+      <svg viewBox="0 0 24 24"><path d="M4 6h2v2H4V6zm4 0h12v2H8V6zm-4 5h2v2H4v-2zm4 0h12v2H8v-2zm-4 5h2v2H4v-2zm4 0h12v2H8v-2z"/></svg>
+    </button>
+    <button class="fab glass" id="btnLocate" type="button" aria-label="Center on my location">
+      <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.9 3A9 9 0 0 0 13 3.1V1h-2v2.1A9 9 0 0 0 3.1 11H1v2h2.1a9 9 0 0 0 7.9 7.9V23h2v-2.1a9 9 0 0 0 7.9-7.9H23v-2h-2.1zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
+    </button>
+  </div>
+
+  <div id="toast" class="toast glass" role="status" hidden></div>
+
+  <!-- Flight details sheet -->
+  <section id="sheet" class="sheet glass" aria-hidden="true">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="callsign" id="dCallsign">—</div>
+        <div class="sub" id="dSub">—</div>
+      </div>
+      <button class="icon-btn" id="btnClose" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg>
+      </button>
+    </div>
+    <div class="route" id="dRoute" hidden>
+      <div class="ap"><div class="iata" id="dFrom">—</div><div class="city" id="dFromCity"></div></div>
+      <div class="route-line"><span></span><svg viewBox="0 0 24 24"><path d="M12 2c.6 0 1 .9 1 2v5l8 4.5v2L13 13v5l2.5 1.8V21L12 20l-3.5 1v-1.2L11 18v-5l-8 2.5v-2L11 9V4c0-1.1.4-2 1-2z"/></svg><span></span></div>
+      <div class="ap right"><div class="iata" id="dTo">—</div><div class="city" id="dToCity"></div></div>
+    </div>
+    <figure class="photo" id="dPhotoWrap" hidden>
+      <img id="dPhoto" alt="Photo of the aircraft" />
+      <figcaption id="dPhotoCredit"></figcaption>
+    </figure>
+    <div class="stats">
+      <div class="stat"><label>Altitude</label><b id="dAlt">—</b><small id="dAlt2"></small></div>
+      <div class="stat"><label>Speed</label><b id="dSpd">—</b><small id="dSpd2"></small></div>
+      <div class="stat"><label>Heading</label><b id="dHdg">—</b><small id="dHdg2"></small></div>
+      <div class="stat"><label>Vertical</label><b id="dVs">—</b><small id="dVs2"></small></div>
+      <div class="stat"><label>Distance</label><b id="dDist">—</b><small id="dDist2"></small></div>
+      <div class="stat"><label>Squawk</label><b id="dSqk">—</b><small id="dSqk2"></small></div>
+    </div>
+    <dl class="facts">
+      <div><dt>Aircraft</dt><dd id="dType">—</dd></div>
+      <div><dt>Registration</dt><dd id="dReg">—</dd></div>
+      <div><dt>Country</dt><dd id="dCountry">—</dd></div>
+      <div><dt>Operator</dt><dd id="dOp">—</dd></div>
+      <div><dt>ICAO 24-bit</dt><dd id="dHex">—</dd></div>
+      <div><dt>Last seen</dt><dd id="dSeen">—</dd></div>
+    </dl>
+    <div class="actions">
+      <button class="btn" id="btnFollow" type="button">Follow</button>
+      <a class="btn ghost" id="lnkMore" target="_blank" rel="noopener">Full track ↗</a>
+    </div>
+  </section>
+
+  <!-- Nearby list sheet -->
+  <section id="listSheet" class="sheet glass tall" aria-hidden="true">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="callsign">Nearby</div>
+        <div class="sub" id="listSub">Closest to you first</div>
+      </div>
+      <button class="icon-btn" id="btnListClose" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg>
+      </button>
+    </div>
+    <input id="search" class="search" type="search" placeholder="Search callsign, registration, type" autocomplete="off" autocapitalize="characters" />
+    <div class="chips">
+      <button class="chip on" data-filter="air" type="button">Airborne only</button>
+      <button class="chip" data-filter="mil" type="button">Military</button>
+    </div>
+    <ul id="list" class="list"></ul>
+  </section>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="countries.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
