@@ -22,20 +22,26 @@ It then opens full screen like a normal app.
 - Map styles: dark, light and satellite (layers button).
 
 ## Data
-All sources are free and need no API key. The app uses the first one that answers and switches automatically if one is down:
+All sources are free and need no API key.
 
 | Purpose | Source |
 |---|---|
-| Live positions | [adsb.lol](https://adsb.lol) → [airplanes.live](https://airplanes.live) → [adsb.fi](https://adsb.fi) → [OpenSky Network](https://opensky-network.org) |
+| Live positions | [adsb.fi](https://adsb.fi) → [adsb.lol](https://adsb.lol) → [airplanes.live](https://airplanes.live) → [OpenSky Network](https://opensky-network.org) (automatic failover) |
 | Route and airline | [adsbdb.com](https://www.adsbdb.com) |
 | Aircraft photos | [planespotters.net](https://www.planespotters.net) |
 | Map | © OpenStreetMap contributors, © CARTO, Esri imagery |
 
 Route information comes from a community database and can occasionally be outdated for a callsign.
 
-## Optional CORS proxy
-The data sources allow browser requests directly. If one ever stops doing so, deploy `worker/cloudflare-worker.js` as a free Cloudflare Worker and open the app once with
-`?proxy=https://<your-worker>.workers.dev` appended to the URL. The setting is remembered on that device (`?proxy=` with nothing after it clears it).
+## The relay (required once)
+The live position feeds don't send CORS headers, so a web page can't read them directly
+(checked by `.github/workflows/check-sources.yml`). A tiny free Cloudflare Worker relays them:
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Start with Hello World** → name it `planefinder-relay` → **Deploy**.
+2. **Edit code**, replace everything with [`worker/cloudflare-worker.js`](worker/cloudflare-worker.js), then **Deploy**.
+3. Its URL (`https://planefinder-relay.<your-subdomain>.workers.dev`) goes into `DEFAULT_PROXY` in `app.js`.
+
+To try a different relay on one device, open the app with `?proxy=https://...workers.dev` (`?proxy=` clears it).
 
 ## Development
 Plain HTML, CSS and JavaScript with [Leaflet](https://leafletjs.com) vendored in `vendor/`. No build step.

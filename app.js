@@ -14,10 +14,13 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
   };
 
-  // Optional CORS proxy (see worker/). Set once with ?proxy=https://your-worker.workers.dev
+  // The live ADS-B feeds don't send CORS headers, so browsers can't call them directly.
+  // A tiny Cloudflare Worker (worker/cloudflare-worker.js) relays them. DEFAULT_PROXY is
+  // baked in; ?proxy=https://other.workers.dev overrides it on one device (?proxy= clears it).
+  const DEFAULT_PROXY = "";
   const qs = new URLSearchParams(location.search);
   if (qs.has("proxy")) store.set("proxy", qs.get("proxy") || null);
-  const PROXY = store.get("proxy", null);
+  const PROXY = store.get("proxy", null) || DEFAULT_PROXY || null;
 
   // ---------- Data sources (all free, keyless, community ADS-B networks) ----------
   const readsb = (name, urlFn, site) => ({
@@ -25,10 +28,11 @@
     url: urlFn,
     parse: (j) => (j.ac || j.aircraft || []).map(normReadsb).filter(Boolean),
   });
+  // Order matters: adsb.fi has no daily cap, adsb.lol allows ~500 calls/day per IP.
   const SOURCES = [
+    readsb("adsb.fi", (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`, "https://adsb.fi"),
     readsb("adsb.lol", (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`, "https://adsb.lol"),
     readsb("airplanes.live", (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`, "https://airplanes.live"),
-    readsb("adsb.fi", (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`, "https://adsb.fi"),
     {
       name: "OpenSky", site: "https://opensky-network.org",
       url: (la, lo, r) => {
@@ -38,7 +42,7 @@
       parse: (j) => (j.states || []).map(normOpenSky).filter(Boolean),
     },
   ];
-  let sourceIdx = store.get("sourceIdx", 0) % SOURCES.length;
+  let sourceIdx = store.get("sourceIdx2", 0) % SOURCES.length;
 
   function normReadsb(a) {
     if (a.lat == null || a.lon == null) return null;
@@ -135,11 +139,12 @@
     return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform:rotate(${(p.track ?? 0).toFixed(0)}deg)"><path d="${SHAPES[shapeFor(p)]}" fill="${altColor(p)}" stroke="rgba(0,0,0,.55)" stroke-width=".8" stroke-linejoin="round"/></svg>`;
   }
 
-  async function fetchJSON(url, ms = 9000) {
+  // viaProxy: live feeds go through the Worker; adsbdb/planespotters allow CORS and go direct.
+  async function fetchJSON(url, ms = 9000, viaProxy = false) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
     try {
-      const u = PROXY ? `${PROXY.replace(/\/$/, "")}/?url=${encodeURIComponent(url)}` : url;
+      const u = viaProxy && PROXY ? `${PROXY.replace(/\/$/, "")}/?url=${encodeURIComponent(url)}` : url;
       const r = await fetch(u, { signal: ctl.signal, cache: "no-store" });
       if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
       return await r.json();
@@ -224,20 +229,21 @@
     for (let i = 0; i < SOURCES.length && !got; i++) {
       const src = SOURCES[(sourceIdx + i) % SOURCES.length];
       try {
-        const j = await fetchJSON(src.url(la, lo, r));
+        const j = await fetchJSON(src.url(la, lo, r), 9000, true);
         got = src.parse(j);
         used = (sourceIdx + i) % SOURCES.length;
       } catch (e) { /* try next source */ }
     }
     inflight = false;
     if (got) {
-      if (used !== sourceIdx) { sourceIdx = used; store.set("sourceIdx", used); }
+      if (used !== sourceIdx) { sourceIdx = used; store.set("sourceIdx2", used); }
       failCount = 0; lastOk = Date.now();
       ingest(got);
       setStatus("live");
     } else {
       failCount++;
       setStatus("err");
+      if (failCount === 2 && !PROXY) toast("Live data needs the relay (proxy) set up. See the README.");
     }
     timer = setTimeout(refresh, got ? REFRESH_MS : Math.min(30000, REFRESH_MS * 2 ** failCount));
   }
