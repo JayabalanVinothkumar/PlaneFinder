@@ -10,25 +10,24 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Map tiles (no key)
+      - name: OpenFreeMap styles (keyless vector tiles)
         run: |
           mkdir out && cd out
-          REF="https://jayabalanvinothkumar.github.io/"
-          i=0
-          for u in \
-            "https://tile.openstreetmap.org/10/536/347.png" \
-            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/10/347/536" \
-            "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/10/347/536" \
-            "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/10/347/536" \
-            "https://a.basemaps.cartocdn.com/dark_all/10/536/347.png"; do
-            i=$((i+1))
-            echo "=== $i $u"
-            curl -s -m 20 -D h$i.txt -o t$i.img -e "$REF" -A "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1" "$u"
-            grep -iE "^(HTTP|content-type|content-length)" h$i.txt
+          for s in liberty bright positron dark fiord; do
+            echo "=== style $s"
+            curl -s -m 20 -D h_$s.txt -o style_$s.json -H "Origin: https://jayabalanvinothkumar.github.io" "https://tiles.openfreemap.org/styles/$s"
+            grep -iE "^(HTTP|access-control-allow-origin|content-type)" h_$s.txt
           done
-      - name: Push tiles to probe branch
+          TJ=$(python3 -c "import json;d=json.load(open('style_liberty.json'));print(d['sources']['openmaptiles']['url'])")
+          echo "tilejson: $TJ"
+          curl -s -m 20 -o tilejson.json -H "Origin: https://jayabalanvinothkumar.github.io" -D h_tj.txt "$TJ"; grep -iE "^(HTTP|access-control)" h_tj.txt
+          T=$(python3 -c "import json;print(json.load(open('tilejson.json'))['tiles'][0])" | sed 's#{z}/{x}/{y}#10/536/347#')
+          echo "tile: $T"
+          curl -s -m 20 -o tile.pbf -D h_t.txt -H "Origin: https://jayabalanvinothkumar.github.io" "$T"; grep -iE "^(HTTP|access-control|content-)" h_t.txt
+          strings tile.pbf | grep -m5 -E "name:en|name_en" || echo "no name_en strings (may be compressed)"
+      - name: Push to probe branch
         run: |
           cd out
           git init -q -b probe-tiles && git add -A
-          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm tiles
+          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm styles
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-tiles
