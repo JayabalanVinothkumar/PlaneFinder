@@ -14,7 +14,7 @@ It then opens full screen like a normal app.
 
 ## What it does
 - Opens on a full-screen map centred on your location, with the aircraft around you.
-- Real, live ADS-B positions refreshed every 5 seconds, with smooth movement in between.
+- Real, live ADS-B positions refreshed every 8 seconds, with smooth movement in between.
 - Plane icons rotate with the heading and are coloured by altitude (orange low, purple high). Helicopters and light aircraft get their own icons.
 - Tap a plane for callsign, airline, route (from → to), photo, altitude, speed, heading, climb/descent, distance from you, squawk, aircraft type, registration and country.
 - **Follow** keeps the map on the selected plane and draws its trail.
@@ -26,7 +26,7 @@ All sources are free and need no API key.
 
 | Purpose | Source |
 |---|---|
-| Live positions | [adsb.fi](https://adsb.fi) → [adsb.lol](https://adsb.lol) → [airplanes.live](https://airplanes.live) → [OpenSky Network](https://opensky-network.org) (automatic failover) |
+| Live positions | [adsb.lol](https://adsb.lol) → [airplanes.live](https://airplanes.live) → [adsb.fi](https://adsb.fi) → [OpenSky Network](https://opensky-network.org) (automatic failover) |
 | Route and airline | [adsbdb.com](https://www.adsbdb.com) |
 | Aircraft photos | [planespotters.net](https://www.planespotters.net) |
 | Map | © OpenStreetMap contributors, © CARTO, Esri imagery |
@@ -39,7 +39,7 @@ The live position feeds don't send CORS headers, so a web page can't read them d
 
 1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Start with Hello World** → name it `planefinder-relay` → **Deploy**.
 2. **Edit code**, replace everything with [`worker/cloudflare-worker.js`](worker/cloudflare-worker.js), then **Deploy**.
-3. Its URL (`https://planefinder-relay.<your-subdomain>.workers.dev`) goes into `DEFAULT_PROXY` in `app.js`.
+3. Its URL goes into `DEFAULT_PROXY` in `app.js` (currently `https://planefinder-relay.vinoth-jey.workers.dev`).
 
 To try a different relay on one device, open the app with `?proxy=https://...workers.dev` (`?proxy=` clears it).
 

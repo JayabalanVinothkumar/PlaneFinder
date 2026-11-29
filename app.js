@@ -3,7 +3,7 @@
   "use strict";
 
   // ---------- Config ----------
-  const REFRESH_MS = 5000;          // poll interval for live positions
+  const REFRESH_MS = 8000;          // poll interval for live positions
   const STALE_MS = 45000;           // drop aircraft not reported for this long
   const MAX_EXTRAPOLATE_S = 20;     // dead-reckoning cap between updates
   const DEFAULT_CENTER = [50.11, 8.68]; // Frankfurt, used if location is unavailable
@@ -28,11 +28,11 @@
     url: urlFn,
     parse: (j) => (j.ac || j.aircraft || []).map(normReadsb).filter(Boolean),
   });
-  // Order matters: adsb.fi has no daily cap, adsb.lol allows ~500 calls/day per IP.
+  // Order: adsb.lol answers through the relay; adsb.fi blocks Cloudflare Workers (bot check), so it is last of the readsb feeds.
   const SOURCES = [
-    readsb("adsb.fi", (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`, "https://adsb.fi"),
     readsb("adsb.lol", (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`, "https://adsb.lol"),
     readsb("airplanes.live", (la, lo, r) => `https://api.airplanes.live/v2/point/${la}/${lo}/${r}`, "https://airplanes.live"),
+    readsb("adsb.fi", (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`, "https://adsb.fi"),
     {
       name: "OpenSky", site: "https://opensky-network.org",
       url: (la, lo, r) => {
@@ -42,7 +42,7 @@
       parse: (j) => (j.states || []).map(normOpenSky).filter(Boolean),
     },
   ];
-  let sourceIdx = store.get("sourceIdx2", 0) % SOURCES.length;
+  let sourceIdx = store.get("sourceIdx3", 0) % SOURCES.length;
 
   function normReadsb(a) {
     if (a.lat == null || a.lon == null) return null;
@@ -236,7 +236,7 @@
     }
     inflight = false;
     if (got) {
-      if (used !== sourceIdx) { sourceIdx = used; store.set("sourceIdx2", used); }
+      if (used !== sourceIdx) { sourceIdx = used; store.set("sourceIdx3", used); }
       failCount = 0; lastOk = Date.now();
       ingest(got);
       setStatus("live");
