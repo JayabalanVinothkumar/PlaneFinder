@@ -29,7 +29,7 @@ All sources are free and need no API key.
 | Live positions | [adsb.lol](https://adsb.lol) → [airplanes.live](https://airplanes.live) → [adsb.fi](https://adsb.fi) → [OpenSky Network](https://opensky-network.org) (automatic failover) |
 | Route and airline | [adsbdb.com](https://www.adsbdb.com) |
 | Aircraft photos | [planespotters.net](https://www.planespotters.net) |
-| Map | © OpenStreetMap contributors, © CARTO, Esri imagery |
+| Map | Esri Dark Gray Canvas and World Imagery, © OpenStreetMap contributors (no API keys) |
 
 Route information comes from a community database and can occasionally be outdated for a callsign.
 

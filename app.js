@@ -160,10 +160,19 @@
   const map = L.map("map", { zoomControl: false, attributionControl: true, worldCopyJump: true, preferCanvas: false })
     .setView(store.get("view", null)?.c || DEFAULT_CENTER, store.get("view", null)?.z || DEFAULT_ZOOM);
 
+  // Keyless tile sources (CARTO basemaps now need an API key, so they are not used).
+  const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services";
+  const esri = (svc, opts = {}) => L.tileLayer(`${ESRI}/${svc}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, ...opts });
   const BASEMAPS = [
-    { name: "Dark", theme: "dark", layer: () => L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap &copy; CARTO" }) },
-    { name: "Light", theme: "light", layer: () => L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap &copy; CARTO" }) },
-    { name: "Satellite", theme: "dark", layer: () => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "Imagery &copy; Esri" }) },
+    { name: "Dark", theme: "dark", layer: () => L.layerGroup([
+      esri("Canvas/World_Dark_Gray_Base", { maxNativeZoom: 16, attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }),
+      esri("Canvas/World_Dark_Gray_Reference", { maxNativeZoom: 16 }),
+    ]) },
+    { name: "Light", theme: "light", layer: () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" }) },
+    { name: "Satellite", theme: "dark", layer: () => L.layerGroup([
+      esri("World_Imagery", { maxNativeZoom: 18, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }),
+      esri("Reference/World_Boundaries_and_Places", { maxNativeZoom: 18 }),
+    ]) },
   ];
   let baseIdx = store.get("base", 0) % BASEMAPS.length;
   let baseLayer = null;
