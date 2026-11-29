@@ -160,19 +160,48 @@
   const map = L.map("map", { zoomControl: false, attributionControl: true, worldCopyJump: true, preferCanvas: false })
     .setView(store.get("view", null)?.c || DEFAULT_CENTER, store.get("view", null)?.z || DEFAULT_ZOOM);
 
-  // Keyless tile sources (CARTO basemaps now need an API key, so they are not used).
-  const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services";
-  const esri = (svc, opts = {}) => L.tileLayer(`${ESRI}/${svc}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, ...opts });
+  // Vector basemaps from OpenFreeMap (free, no key) drawn with MapLibre, so labels can be
+  // switched to English. Satellite is Esri World Imagery with the same English labels on top.
+  const OFM = "https://tiles.openfreemap.org/styles/";
+  const OFM_ATTR = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  const NAME_EN = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];
+  const styleCache = {};
+  async function loadStyle(id) {
+    if (!styleCache[id]) styleCache[id] = fetch(OFM + id, { cache: "force-cache" }).then((r) => { if (!r.ok) throw new Error(`style ${r.status}`); return r.json(); });
+    return JSON.parse(JSON.stringify(await styleCache[id]));
+  }
+  // Show English names where OpenStreetMap has them (Munich, Cologne…), local names otherwise.
+  function englishLabels(style) {
+    for (const l of style.layers) {
+      const tf = l.layout && l.layout["text-field"];
+      if (tf && /name/.test(JSON.stringify(tf))) l.layout["text-field"] = NAME_EN;
+    }
+    return style;
+  }
+  function satelliteStyle(dark) {
+    const keep = new Set(["symbol"]);
+    const labels = dark.layers.filter((l) => keep.has(l.type) && !/oneway|poi|housenumber/.test(l.id));
+    const lines = dark.layers.filter((l) => /^boundary_(country|state)/.test(l.id));
+    return {
+      ...dark,
+      sources: {
+        ...dark.sources,
+        esri: { type: "raster", tileSize: 256, maxzoom: 18, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
+          tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"] },
+      },
+      layers: [{ id: "esri", type: "raster", source: "esri" }, ...lines, ...labels],
+    };
+  }
+  function vectorLayer(build) {
+    const layer = L.maplibreGL({ style: { version: 8, sources: {}, layers: [] }, attribution: OFM_ATTR, interactive: false });
+    build().then((style) => { const m = layer.getMaplibreMap && layer.getMaplibreMap(); if (m) m.setStyle(style); else layer.options.style = style; })
+      .catch(() => toast("Couldn't load the map style. Check your connection."));
+    return layer;
+  }
   const BASEMAPS = [
-    { name: "Dark", theme: "dark", layer: () => L.layerGroup([
-      esri("Canvas/World_Dark_Gray_Base", { maxNativeZoom: 16, attribution: "Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }),
-      esri("Canvas/World_Dark_Gray_Reference", { maxNativeZoom: 16 }),
-    ]) },
-    { name: "Light", theme: "light", layer: () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" }) },
-    { name: "Satellite", theme: "dark", layer: () => L.layerGroup([
-      esri("World_Imagery", { maxNativeZoom: 18, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }),
-      esri("Reference/World_Boundaries_and_Places", { maxNativeZoom: 18 }),
-    ]) },
+    { name: "Dark", theme: "dark", layer: () => vectorLayer(async () => englishLabels(await loadStyle("dark"))) },
+    { name: "Light", theme: "light", layer: () => vectorLayer(async () => englishLabels(await loadStyle("liberty"))) },
+    { name: "Satellite", theme: "dark", layer: () => vectorLayer(async () => satelliteStyle(englishLabels(await loadStyle("dark")))) },
   ];
   let baseIdx = store.get("base", 0) % BASEMAPS.length;
   let baseLayer = null;
