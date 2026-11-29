@@ -10,24 +10,26 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: OpenFreeMap styles (keyless vector tiles)
+      - name: Download OpenFreeMap assets for an offline render test
         run: |
-          mkdir out && cd out
-          for s in liberty bright positron dark fiord; do
-            echo "=== style $s"
-            curl -s -m 20 -D h_$s.txt -o style_$s.json -H "Origin: https://jayabalanvinothkumar.github.io" "https://tiles.openfreemap.org/styles/$s"
-            grep -iE "^(HTTP|access-control-allow-origin|content-type)" h_$s.txt
+          mkdir -p out/tiles out/fonts out/sprites && cd out
+          for s in dark liberty; do curl -sf -m 20 -o style_$s.json "https://tiles.openfreemap.org/styles/$s"; done
+          BASE=$(python3 -c "import json;print(json.load(open('style_dark.json'))['sources']['openmaptiles']['url'])")
+          curl -sf -o tilejson.json "$BASE"
+          TPL=$(python3 -c "import json;print(json.load(open('tilejson.json'))['tiles'][0])")
+          echo "$TPL" > tile_template.txt
+          for t in 7/65/41 7/65/42 7/65/43 7/66/41 7/66/42 7/66/43 7/67/41 7/67/42 7/67/43 8/131/84 8/131/85 8/131/86 8/132/84 8/132/85 8/132/86 8/133/84 8/133/85 8/133/86 9/264/170 9/264/171 9/264/172 9/265/170 9/265/171 9/265/172 9/266/170 9/266/171 9/266/172 10/530/342 10/530/343 10/530/344 10/531/342 10/531/343 10/531/344 10/532/342 10/532/343 10/532/344; do f=$(echo $t | tr / _); curl -sf -m 20 -o tiles/$f.pbf "${TPL/\{z\}\/\{x\}\/\{y\}/$t}" || echo "miss $t"; done
+          for fs in "Noto Sans Regular" "Noto Sans Bold" "Noto Sans Italic"; do
+            for r in 0-255 256-511; do curl -sf -m 20 -o "fonts/${fs// /_}_$r.pbf" "https://tiles.openfreemap.org/fonts/${fs// /%20}/$r.pbf" || echo "miss font $fs $r"; done
           done
-          TJ=$(python3 -c "import json;d=json.load(open('style_liberty.json'));print(d['sources']['openmaptiles']['url'])")
-          echo "tilejson: $TJ"
-          curl -s -m 20 -o tilejson.json -H "Origin: https://jayabalanvinothkumar.github.io" -D h_tj.txt "$TJ"; grep -iE "^(HTTP|access-control)" h_tj.txt
-          T=$(python3 -c "import json;print(json.load(open('tilejson.json'))['tiles'][0])" | sed 's#{z}/{x}/{y}#10/536/347#')
-          echo "tile: $T"
-          curl -s -m 20 -o tile.pbf -D h_t.txt -H "Origin: https://jayabalanvinothkumar.github.io" "$T"; grep -iE "^(HTTP|access-control|content-)" h_t.txt
-          strings tile.pbf | grep -m5 -E "name:en|name_en" || echo "no name_en strings (may be compressed)"
+          SP=$(python3 -c "import json;print(json.load(open('style_dark.json'))['sprite'])")
+          for x in .json .png @2x.json @2x.png; do curl -sf -o "sprites/ofm$x" "$SP$x" || echo "miss sprite $x"; done
+          NE=$(python3 -c "import json;print(json.load(open('style_dark.json'))['sources']['ne2_shaded'].get('tiles',[''])[0])")
+          echo "ne2: $NE"
+          ls -la tiles | head; du -sh .
       - name: Push to probe branch
         run: |
           cd out
           git init -q -b probe-tiles && git add -A
-          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm styles
+          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm assets
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-tiles
