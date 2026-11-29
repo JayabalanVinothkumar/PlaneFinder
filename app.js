@@ -36,6 +36,7 @@
     {
       name: "OpenSky", site: "https://opensky-network.org",
       url: (la, lo, r) => {
+        la = +la; lo = +lo;
         const dLat = r / 60, dLon = r / (60 * Math.max(0.2, Math.cos(la * Math.PI / 180)));
         return `https://opensky-network.org/api/states/all?lamin=${(la - dLat).toFixed(3)}&lomin=${(lo - dLon).toFixed(3)}&lamax=${(la + dLat).toFixed(3)}&lomax=${(lo + dLon).toFixed(3)}`;
       },
@@ -146,7 +147,11 @@
     try {
       const u = viaProxy && PROXY ? `${PROXY.replace(/\/$/, "")}/?url=${encodeURIComponent(url)}` : url;
       const r = await fetch(u, { signal: ctl.signal, cache: "no-store" });
-      if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
+      if (!r.ok) {
+        let body = "";
+        try { body = (await r.text()).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120); } catch { /* ignore */ }
+        const e = new Error(`HTTP ${r.status}${body ? ` · ${body}` : ""}`); e.status = r.status; throw e;
+      }
       return await r.json();
     } finally { clearTimeout(t); }
   }
@@ -179,6 +184,7 @@
   let following = false;
   let trailLine = null;
   let lastOk = 0, inflight = false, timer = null, failCount = 0;
+  const lastErrors = {};
   const filters = { air: true, mil: false };
 
   // ---------- Location ----------
@@ -230,14 +236,18 @@
       const src = SOURCES[(sourceIdx + i) % SOURCES.length];
       try {
         const j = await fetchJSON(src.url(la, lo, r), 9000, true);
+        if (!j || !(Array.isArray(j.ac) || Array.isArray(j.aircraft) || "states" in j)) {
+          throw new Error(String(j?.msg || j?.message || j?.error || j?.detail || "unexpected reply").slice(0, 120));
+        }
         got = src.parse(j);
         used = (sourceIdx + i) % SOURCES.length;
-      } catch (e) { /* try next source */ }
+      } catch (e) { lastErrors[src.name] = e.name === "AbortError" ? "timed out" : (e.message || "network/CORS error"); }
     }
     inflight = false;
     if (got) {
       if (used !== sourceIdx) { sourceIdx = used; store.set("sourceIdx3", used); }
       failCount = 0; lastOk = Date.now();
+      for (const k in lastErrors) delete lastErrors[k];
       ingest(got);
       setStatus("live");
     } else {
@@ -344,7 +354,10 @@
   function setStatus(s) {
     const dot = $("statusDot");
     dot.className = "dot " + (s === "live" ? "live" : s === "err" ? "err" : "");
-    if (s === "err") $("statusText").textContent = lastOk ? "Reconnecting…" : "No data yet";
+    if (s === "err") {
+      const limited = Object.values(lastErrors).some((v) => /429|key|limit/i.test(v));
+      $("statusText").textContent = limited ? "Feed limit · tap" : lastOk ? "Reconnecting…" : "No data · tap";
+    }
   }
 
   // ---------- Selection & details ----------
@@ -517,7 +530,9 @@
   $("btnLayers").addEventListener("click", () => { baseIdx = (baseIdx + 1) % BASEMAPS.length; store.set("base", baseIdx); applyBase(); toast(`${BASEMAPS[baseIdx].name} map`); });
   $("statusPill").addEventListener("click", () => {
     const src = SOURCES[sourceIdx];
-    toast(lastOk ? `Live ADS-B data from ${src.name}, updated ${Math.round((Date.now() - lastOk) / 1000)}s ago` : "Trying to reach the live data networks…");
+    const errs = Object.entries(lastErrors).map(([k, v]) => `${k}: ${v}`).join(" | ");
+    const fresh = lastOk && Date.now() - lastOk < 30000;
+    toast(fresh ? `Live ADS-B data from ${src.name}, updated ${Math.round((Date.now() - lastOk) / 1000)}s ago` : `No live data. ${errs || "Trying the data networks…"}`, fresh ? 3500 : 12000);
     refresh();
   });
   map.on("click", () => { if (sheetOpen()) deselect(); else if (listOpen()) closeList(); });
@@ -530,9 +545,9 @@
   map.on("zoomend", tick);
 
   let toastT = null;
-  function toast(msg) {
+  function toast(msg, ms = 3500) {
     const t = $("toast"); t.textContent = msg; t.hidden = false;
-    clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3500);
+    clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
   }
 
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
