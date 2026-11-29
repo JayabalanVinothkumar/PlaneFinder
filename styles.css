@@ -86,7 +86,7 @@ body.sheet-open .fabs { opacity: 0; pointer-events: none; transform: translateY(
 .toast {
   position: fixed; z-index: 1100; left: 50%; transform: translateX(-50%);
   top: calc(var(--safe-top) + 72px);
-  padding: 10px 14px; border-radius: 14px; font-size: 13px; max-width: calc(100% - 32px); text-align: center;
+  padding: 10px 14px; border-radius: 14px; font-size: 13px; max-width: min(560px, calc(100% - 32px)); text-align: center; cursor: pointer;
 }
 
 /* Sheets */

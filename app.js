@@ -216,11 +216,24 @@
         refresh();
       },
       (err) => {
-        toast(err.code === 1 ? "Location permission denied. Showing Frankfurt. Enable it in Settings › Safari › Location." : "Couldn't get your location. Showing the last map area.");
+        toast(err.code === 1 ? locationHelp() : "Couldn't get your location. Showing the last map area. Tap ◎ to try again.", err.code === 1 ? 12000 : 5000);
         refresh();
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
+  }
+  // Browsers remember a "Don't allow" per site and won't ask again, so tell people where to undo it.
+  function locationHelp() {
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+    if (ios) {
+      return standalone
+        ? "Location is blocked. iPhone Settings › Privacy & Security › Location Services: turn it on, and set Safari Websites to “While Using”. Then fully close and reopen Plane Finder and tap ◎."
+        : "Location is blocked for this site. In Safari tap “aA” in the address bar › Website Settings › Location › Allow. Also check Settings › Privacy & Security › Location Services › Safari Websites = “While Using”. Then tap ◎.";
+    }
+    if (/Android/.test(ua)) return "Location is blocked for this site. Tap the icon left of the address › Permissions › Location › Allow, then tap ◎.";
+    return "Location is blocked for this site. Click the icon left of the address bar › Location › Allow, reload the page, then click ◎. Showing Frankfurt for now.";
   }
   if ("geolocation" in navigator) {
     navigator.geolocation.watchPosition((pos) => setMe(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy), () => {}, { enableHighAccuracy: false, maximumAge: 30000 });
@@ -554,6 +567,7 @@
   map.on("zoomend", tick);
 
   let toastT = null;
+  $("toast").addEventListener("click", () => { $("toast").hidden = true; });
   function toast(msg, ms = 3500) {
     const t = $("toast"); t.textContent = msg; t.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
