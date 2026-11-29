@@ -17,7 +17,7 @@
   // The live ADS-B feeds don't send CORS headers, so browsers can't call them directly.
   // A tiny Cloudflare Worker (worker/cloudflare-worker.js) relays them. DEFAULT_PROXY is
   // baked in; ?proxy=https://other.workers.dev overrides it on one device (?proxy= clears it).
-  const DEFAULT_PROXY = "";
+  const DEFAULT_PROXY = "https://planefinder-relay.vinoth-jey.workers.dev";
   const qs = new URLSearchParams(location.search);
   if (qs.has("proxy")) store.set("proxy", qs.get("proxy") || null);
   const PROXY = store.get("proxy", null) || DEFAULT_PROXY || null;

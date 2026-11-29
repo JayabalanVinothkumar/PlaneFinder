@@ -1,6 +1,6 @@
 // App-shell cache so the app opens instantly from the home screen.
 // Live flight data and map tiles always come from the network.
-const CACHE = "planefinder-v2";
+const CACHE = "planefinder-v3";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "countries.js", "vendor/leaflet.js", "vendor/leaflet.css", "manifest.webmanifest", "icons/apple-touch-icon.png", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

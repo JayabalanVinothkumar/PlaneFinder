@@ -31,3 +31,20 @@ jobs:
             curl -s -m 20 -X OPTIONS -D - -o /dev/null -H "Origin: $ORIGIN" -H "Access-Control-Request-Method: GET" "$u" | grep -iE "^(HTTP|access-control)" || true
             echo
           done
+      - name: Probe the Cloudflare relay as the app uses it
+        run: |
+          RELAY="https://planefinder-relay.vinoth-jey.workers.dev"
+          for t in "https://opendata.adsb.fi/api/v2/lat/50.11/lon/8.68/dist/80" "https://api.adsb.lol/v2/point/50.11/8.68/80"; do
+            echo "=== relay -> $t"
+            curl -s -m 20 -D h.txt -o b.json -H "Origin: https://jayabalanvinothkumar.github.io" "$RELAY/?url=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$t")" || echo "request failed"
+            grep -iE "^(HTTP|access-control-allow-origin)" h.txt || true
+            python3 -c "import json;d=json.load(open('b.json'));ac=d.get('ac') or [];print('aircraft:',len(ac));[print(' ',(a.get('flight') or '').strip(),a.get('t'),a.get('alt_baro')) for a in ac[:5]]" || head -c 300 b.json
+          done
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://jayabalanvinothkumar.github.io/PlaneFinder/app.js)
+            echo "site app.js: $code"
+            if [ "$code" = "200" ]; then curl -s https://jayabalanvinothkumar.github.io/PlaneFinder/app.js | grep -o 'DEFAULT_PROXY = "[^"]*"'; break; fi
+            sleep 15
+          done
