@@ -4,20 +4,31 @@ on:
   push:
     branches: [main]
     paths: [".github/workflows/probe-relay.yml"]
+permissions:
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
       - name: Map tiles (no key)
         run: |
+          mkdir out && cd out
           REF="https://jayabalanvinothkumar.github.io/"
+          i=0
           for u in \
             "https://tile.openstreetmap.org/10/536/347.png" \
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/10/347/536" \
             "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/10/347/536" \
+            "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/10/347/536" \
             "https://a.basemaps.cartocdn.com/dark_all/10/536/347.png"; do
-            echo "=== $u"
-            curl -s -m 20 -D h.txt -o t.bin -e "$REF" -A "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1" "$u"
-            grep -iE "^(HTTP|content-type|content-length)" h.txt
-            echo "B64:$(base64 -w0 t.bin)"
+            i=$((i+1))
+            echo "=== $i $u"
+            curl -s -m 20 -D h$i.txt -o t$i.img -e "$REF" -A "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1" "$u"
+            grep -iE "^(HTTP|content-type|content-length)" h$i.txt
           done
+      - name: Push tiles to probe branch
+        run: |
+          cd out
+          git init -q -b probe-tiles && git add -A
+          git -c user.name=probe -c user.email=probe@users.noreply.github.com commit -qm tiles
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-tiles
