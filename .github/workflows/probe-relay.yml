@@ -1,0 +1,25 @@
+name: Probe relay details
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probe-relay.yml"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          RELAY="https://planefinder-relay.vinoth-jey.workers.dev"
+          enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
+          for t in \
+            "https://api.adsb.lol/v2/point/50.11/8.68/80" \
+            "https://api.adsb.lol/v2/point/50.11/8.68/30" \
+            "https://api.adsb.lol/api/0/me" ; do
+            for via in relay direct; do
+              if [ $via = relay ]; then U="$RELAY/?url=$(enc "$t")"; else U="$t"; fi
+              echo "=== [$via] $t"
+              curl -s -m 20 -D h.txt -o b.txt -A "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1" -H "Origin: https://jayabalanvinothkumar.github.io" "$U"
+              grep -iE "^(HTTP|access-control-allow-origin|x-ratelimit|retry-after|www-auth)" h.txt
+              head -c 400 b.txt; echo
+            done
+          done
